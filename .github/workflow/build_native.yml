@@ -1,0 +1,80 @@
+name: Build Android Native Library (All ABIs)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify locker.cpp
+        run: |
+          test -f locker.cpp
+          ls -l locker.cpp
+
+      - name: Install Android NDK r27c
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NDK_ZIP="$RUNNER_TEMP/android-ndk-r27c.zip"
+          curl -fL \
+            "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip" \
+            -o "$NDK_ZIP"
+
+          unzip -q "$NDK_ZIP" -d "$RUNNER_TEMP"
+          echo "ANDROID_NDK_ROOT=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Compile native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+          test -d "$ANDROID_NDK_ROOT"
+          test -x "$TOOLCHAIN/aarch64-linux-android24-clang++"
+          test -x "$TOOLCHAIN/armv7a-linux-androideabi24-clang++"
+          test -x "$TOOLCHAIN/x86_64-linux-android24-clang++"
+          test -x "$TOOLCHAIN/i686-linux-android24-clang++"
+
+          mkdir -p \
+            jniLibs/arm64-v8a \
+            jniLibs/armeabi-v7a \
+            jniLibs/x86_64 \
+            jniLibs/x86
+
+          "$TOOLCHAIN/aarch64-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/arm64-v8a/libnative_lib.so
+
+          "$TOOLCHAIN/armv7a-linux-androideabi24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/armeabi-v7a/libnative_lib.so
+
+          "$TOOLCHAIN/x86_64-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/x86_64/libnative_lib.so
+
+          "$TOOLCHAIN/i686-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/x86/libnative_lib.so
+
+          file jniLibs/*/*.so
+          sha256sum jniLibs/*/*.so
+
+      - name: Upload compiled libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-libs-all-abis
+          path: jniLibs/
+          if-no-files-found: error
