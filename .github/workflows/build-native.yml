@@ -1,0 +1,53 @@
+name: Build Android Native Library (All ABIs)
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r27c
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+
+      - name: Compile shared libraries (all 4 ABIs)
+        run: |
+          NDK_PATH="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+          mkdir -p jniLibs/arm64-v8a jniLibs/armeabi-v7a jniLibs/x86_64 jniLibs/x86
+
+          "$TOOLCHAIN/aarch64-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/arm64-v8a/libnative_lib.so
+
+          "$TOOLCHAIN/armv7a-linux-androideabi24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/armeabi-v7a/libnative_lib.so
+
+          "$TOOLCHAIN/x86_64-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/x86_64/libnative_lib.so
+
+          "$TOOLCHAIN/i686-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared \
+            locker.cpp -o jniLibs/x86/libnative_lib.so
+
+          file jniLibs/*/*.so
+
+      - name: Upload .so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-libs-all-abis
+          path: jniLibs/
+          
